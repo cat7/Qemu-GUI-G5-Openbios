@@ -807,6 +807,7 @@ typedef struct {
     Buf funcs;
     int nfuncs;
     int self_hid, ifaces, hid_ifaces;   /* interface functions, HID ones */
+    int disk;                           /* a disk below: storage device */
 } Walk;
 
 static void refuse(Walk *w, const char *why)
@@ -816,7 +817,10 @@ static void refuse(Walk *w, const char *why)
     }
 }
 
-/* The node and everything below it: keyboards, mice, hubs, Bluetooth, disks */
+/* The node and everything below it: keyboards, mice, hubs, Bluetooth.
+ * Disks are allowed: bind's query-remove (quiesce) makes Windows veto a disk
+ * that is in use (system or page file volume, open files), and a disk that
+ * is not is dismounted as by "Safely Remove". list marks them "disk". */
 static void walk(DEVINST dn, int depth, Walk *w)
 {
     wchar_t *guid, *svc, *compat;
@@ -859,7 +863,7 @@ static void walk(DEVINST dn, int depth, Walk *w)
         } else if (!_wcsicmp(guid, CLS_BLUETOOTH)) {
             refuse(w, "bluetooth");
         } else if (!_wcsicmp(guid, CLS_DISK)) {
-            refuse(w, "disk");
+            w->disk = 1;
         }
     }
     if (msz_has_prefix(compat, L"USB\\Class_03&SubClass_01&Prot_01") ||
@@ -907,8 +911,9 @@ static void walk(DEVINST dn, int depth, Walk *w)
     }
 }
 
-/* Refusal reason or NULL; functions as a JSON array, free() */
-static const char *check(DEVINST dn, char **funcs)
+/* Refusal reason or NULL; functions as a JSON array, free(); *disk set
+ * when a disk is part of the device (may be NULL) */
+static const char *check(DEVINST dn, char **funcs, int *disk)
 {
     Walk w;
 
@@ -924,6 +929,9 @@ static const char *check(DEVINST dn, char **funcs)
         *funcs = w.funcs.p;
     } else {
         free(w.funcs.p);
+    }
+    if (disk) {
+        *disk = w.disk;
     }
     return w.refuse;
 }
@@ -963,6 +971,7 @@ static int cmd_list(void)
         char *funcs = NULL;
         const char *why;
         int same = 0;
+        int disk = 0;
 
         for (k = 0; k < n; k++) {
             if (v[k].vid == v[i].vid && v[k].pid == v[i].pid) {
@@ -970,7 +979,7 @@ static int cmd_list(void)
             }
         }
         get_info(v[i].inst, &in);
-        why = check(v[i].dn, &funcs);
+        why = check(v[i].dn, &funcs, &disk);
         if (!why && same > 1) {
             why = "ambiguous";
         }
@@ -979,6 +988,7 @@ static int cmd_list(void)
         j_w(&j, "instance", v[i].inst);
         j_info(&j, &in);
         j_raw(&j, "functions", funcs);
+        j_b(&j, "disk", disk);
         j_s(&j, "refuse", why ? why : "");
         j_print(&j);
         free(funcs);
@@ -1132,7 +1142,7 @@ static int find_target(unsigned vid, unsigned pid, Dev *out, J *j,
     }
     free(list.p);
     j_w(j, "instance", out->inst);
-    why = refusals ? check(out->dn, NULL) : NULL;
+    why = refusals ? check(out->dn, NULL, NULL) : NULL;
     if (why) {
         j_b(j, "ok", 0);
         j_s(j, "refuse", why);
