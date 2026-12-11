@@ -169,7 +169,8 @@ def build_argv(m: Machine, qemu_dir: str, machine_dir: str,
     if m.gpu:
         argv += ["-device", gpu_option(m.gpu, qd, platform)]
     if m.usb_tablet:
-        argv += ["-device", "usb-tablet"]
+        # per mille of each edge Mac OS X cuts off a tablet's range
+        argv += ["-device", "usb-tablet,axis-inset=75"]
 
     if m.share.volume_on:
         argv += ninep_args(m)

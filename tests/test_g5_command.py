@@ -354,8 +354,8 @@ class Options(unittest.TestCase):
 
     def test_usb_tablet_is_off_by_default(self):
         self.assertFalse(model.new_machine("t").usb_tablet)
-        self.assertNotIn("usb-tablet", argv_of(plain()))
-        self.assertEqual(pairs(argv_of(plain(usb_tablet=True))).count(["-device", "usb-tablet"]), 1)
+        self.assertFalse(any("usb-tablet" in a for a in argv_of(plain())))
+        self.assertEqual(pairs(argv_of(plain(usb_tablet=True))).count(["-device", "usb-tablet,axis-inset=75"]), 1)
 
     def test_prom_env(self):
         m = plain(prom_env=PromEnv(False, "hd:,\\\\:tbxi", "-v"))
