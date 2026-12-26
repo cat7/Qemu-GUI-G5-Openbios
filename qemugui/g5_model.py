@@ -539,7 +539,8 @@ def start_blockers(m: Machine) -> list[str]:
 # ---------------------------------------------------------------- checking
 
 def validate(m: Machine, qemu_dir: str | None, platform: str = paths.HOST_PLATFORM,
-             check_files: bool = True, machine_dir: str | None = None) -> tuple[list[str], list[str]]:
+             check_files: bool = True, machine_dir: str | None = None,
+             macos: tuple[int, ...] | None = None) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -593,6 +594,10 @@ def validate(m: Machine, qemu_dir: str | None, platform: str = paths.HOST_PLATFO
         if net.platform is not None and net.platform != host:
             warnings.append("This network setting only works on "
                             f"{'a Mac' if net.platform == 'darwin' else 'Windows'}.")
+        elif not paths.network_mode_runs_on(net.mode, platform, macos):
+            need = ".".join(str(x) for x in paths.network_mode_min_macos(net.mode))
+            errors.append(f"{net.mode} needs macOS {need} or later. Use vmnet-shared "
+                          "or the default network instead.")
 
     if len(m.drives) != len(DRIVE_SLOTS):
         errors.append("There are not four drive positions.")

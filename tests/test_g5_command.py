@@ -474,7 +474,27 @@ class Networking(unittest.TestCase):
     def test_hosts_offer_their_own_modes(self):
         self.assertIn("tap", model.network_modes_for_host("win32"))
         self.assertNotIn("vmnet-bridged", model.network_modes_for_host("win32"))
-        self.assertIn("vmnet-bridged", model.network_modes_for_host("darwin"))
+        self.assertIn("vmnet-bridged", model.network_modes_for_host("darwin", macos=(15, 0)))
+
+    def test_bridged_needs_macos_10_15(self):
+        offered = paths.network_modes_for_host("darwin", macos=(10, 14))
+        self.assertNotIn("vmnet-bridged", offered)
+        for present in ("user", "vmnet-shared", "vmnet-host"):
+            self.assertIn(present, offered)
+        self.assertIn("vmnet-bridged",
+                      paths.network_modes_for_host("darwin", "vmnet-bridged", macos=(10, 14)))
+        self.assertIn("vmnet-bridged", paths.network_modes_for_host("darwin", macos=(10, 15)))
+
+        m = load_fixture("g5-r350.json")
+        m.network.mode = "vmnet-bridged"
+        m.network.ifname = "en0"
+        errors, _ = model.validate(m, None, "darwin", check_files=False, macos=(10, 13))
+        self.assertTrue(any("needs macOS 10.15" in e for e in errors), errors)
+        errors, _ = model.validate(m, None, "darwin", check_files=False, macos=(11, 0))
+        self.assertFalse(any("needs macOS" in e for e in errors), errors)
+        m.network.mode = "vmnet-shared"
+        errors, _ = model.validate(m, None, "darwin", check_files=False, macos=(10, 13))
+        self.assertFalse(any("needs macOS" in e for e in errors), errors)
         self.assertNotIn("tap", model.network_modes_for_host("darwin"))
 
 
